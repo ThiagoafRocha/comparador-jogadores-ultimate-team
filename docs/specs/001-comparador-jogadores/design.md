@@ -1,6 +1,6 @@
 # 001 — Comparador de jogadores: design
 
-**Status:** em revisão · Requisitos: [requisitos.md](requisitos.md)
+**Status:** aprovada (PR #1) · Requisitos: [requisitos.md](requisitos.md)
 
 ## Visão geral
 
@@ -84,7 +84,8 @@ A implementação é escolhida na inicialização: se `VITE_SUPABASE_URL` e `VIT
 ### Schema Supabase (base — a feature não o altera)
 
 ```
-tenants          (id uuid pk, name text, slug text unique)
+tenants          (id uuid pk, name text, slug text unique, is_demo boolean default false)
+                  -- índice único parcial: no máximo um tenant com is_demo = true
 tenant_members   (tenant_id fk, user_id fk auth.users, role text, pk(tenant_id, user_id))
 nations          (id uuid pk, name text, code char(2))
 leagues          (id uuid pk, name text)
@@ -115,13 +116,18 @@ Sem políticas de escrita: o app só lê. `anon` não lê nada.
 
 **Tenant ativo:** o primeiro tenant do usuário (por nome). Troca de tenant está fora de escopo; um usuário com dois tenants veria as cartas de ambos pela RLS, então o repositório filtra também por `tenant_id` do tenant ativo. Esse filtro é conveniência de UI; a barreira de segurança é a RLS.
 
-### Autenticação (só no modo Supabase)
+### Acesso como convidado (só no modo Supabase) — RF-11
 
-Tela de login mínima com e-mail e senha (Supabase Auth), shadcn/ui. O `seed.sql` cria dois usuários de teste, um por tenant, para validar CA-10. No modo mock não há login.
+- Sem sessão, o app mostra uma tela com o botão **"Entrar como convidado"**, que chama `supabase.auth.signInAnonymously()`. A sessão fica guardada no navegador; "Sair" encerra.
+- Um gatilho em `auth.users` (`after insert`, `security definer`) inclui todo usuário com `is_anonymous = true` em `tenant_members` do tenant com `is_demo = true`, com papel `guest`. Assim o convidado entra pela **mesma RLS** de qualquer membro, sem política especial.
+- O convidado só lê: não há políticas de escrita para ninguém.
+- Configuração exigida no projeto Supabase: *Anonymous sign-ins* ativado. Recomendado: CAPTCHA (Turnstile/hCaptcha) e limite de taxa para sessões anônimas, para evitar abuso. Fica documentado no README; o CAPTCHA não entra neste MVP.
+- Para CA-10, o `seed.sql` também cria dois usuários de teste (um no tenant de demonstração, outro no tenant B), usados só nos testes de RLS.
+- No modo mock não há tela de acesso: o app abre direto no catálogo do tenant de demonstração.
 
 ### Dados fictícios
 
-Seed com ~16 cartas em 2 tenants, cobrindo todas as raridades, posições variadas e **pelo menos um jogador com duas cartas** (ex.: versão Ouro e versão Herói) para CA-04. Imagens: avatar gerado com as iniciais sobre o fundo da raridade (sem fotos reais). Mock e `seed.sql` usam os mesmos dados, gerados de uma fonte única (`src/data/mock/seed-data.ts` → script que escreve `supabase/seed.sql`).
+Seed com ~16 cartas em 2 tenants (um deles o de demonstração, com a maioria das cartas), cobrindo todas as raridades, posições variadas e **pelo menos um jogador com duas cartas** (ex.: versão Ouro e versão Herói) para CA-04. Imagens: avatar gerado com as iniciais sobre o fundo da raridade (sem fotos reais). Mock e `seed.sql` usam os mesmos dados, gerados de uma fonte única (`src/data/mock/seed-data.ts` → script que escreve `supabase/seed.sql`).
 
 ## Lógica de comparação (pura)
 
@@ -141,14 +147,16 @@ function compareCards(a: Card, b: Card): AttributeComparison[];  // ordem: overa
 function formatDelta(own: number, other: number): string;        // "+3", "−3" (sinal de menos U+2212), "="
 ```
 
-A UI deriva cor e texto só desses resultados: `better === side` → verde; `better` do outro lado → vermelho; `null` → neutro (RF-05, RF-06). Com uma só carta, nenhuma comparação é calculada.
+A UI deriva cor e texto só desses resultados: `better === side` → verde; `better` do outro lado → vermelho; `null` → cinza neutro nos dois lados (RF-05, RF-06). Com uma só carta, nenhuma comparação é calculada.
 
 ## Estado da seleção
 
 A seleção vive na **URL**, fonte única de verdade (RF-09):
 
-- Catálogo em modo comparação: `/?comparar=1&a=<cardId>&b=<cardId>`
-- Tela de comparação: `/comparar?a=<cardId>&b=<cardId>`
+- Catálogo em modo comparação: `#/?comparar=1&a=<cardId>&b=<cardId>`
+- Tela de comparação: `#/comparar?a=<cardId>&b=<cardId>`
+
+As rotas usam *hash* (`createHashRouter`) porque o GitHub Pages não reescreve caminhos para o `index.html`: com hash, o link direto para a comparação funciona sem truques (CA-11).
 
 Hook `useCompareSelection()` expõe `{ a, b, isFull, add(id), remove(side), replace(side, id), clear() }` sobre `useSearchParams`. Regras: `add` preenche a primeira posição vazia; ignora se cheio ou se o ID já está selecionado (RF-02, RF-03). Ao remover A com B preenchido, B **fica em B** (posições estáveis, para o usuário não perder a referência visual).
 
@@ -182,7 +190,8 @@ Desktop (≥ 768 px):
 
 Celular (375 px): as duas cartas lado a lado em tamanho compacto (o `PlayerCard` ganha a variante `size="sm"`, aditiva, sem mudar o padrão), ações em menu (`DropdownMenu`) e, abaixo, a mesma tabela de três colunas, com o rótulo abreviado (PAC, SHO…) e o nome completo para leitores de tela.
 
-- Destaque: fundo e texto verdes/vermelhos com contraste AA, **mais** o delta com sinal (princípio 9).
+- Destaque: fundo e texto verdes (melhor) e vermelhos (pior) com contraste AA, **mais** o delta com sinal (princípio 9). Empate: fundo cinza claro e texto em cinza médio, com `=`, visivelmente mais discreto que verde e vermelho.
+- Tokens de cor próprios (`--compare-better`, `--compare-worse`, `--compare-tie`), para ajustar o tom num lugar só.
 - Posição vazia: `Card` tracejado com "Escolher carta", que abre o seletor.
 - **Seletor de carta** (`Dialog` no desktop, `Drawer` no celular, com `Command` para busca): lista as cartas do tenant, desabilita a que já está na outra posição, permite outra carta do mesmo jogador.
 - ID inválido ou inacessível na URL: posição vazia + `Alert` "Carta não encontrada ou sem acesso".
@@ -199,7 +208,7 @@ Celular (375 px): as duas cartas lado a lado em tamanho compacto (o `PlayerCard`
 | Unidade | Vitest | `compareCards`, `formatDelta`, regras do `useCompareSelection` (CA-03, CA-04) |
 | Componente | Testing Library | Catálogo em modo seleção, tela de comparação, seletor (CA-01, CA-02, CA-05, CA-07) |
 | E2E | Playwright, projetos `desktop` (1280×800) e `mobile` (375×812) | fluxo completo, ausência de rolagem horizontal, capturas para o PR (CA-01, CA-05, CA-06, CA-07) |
-| Banco | SQL contra Supabase local (`supabase test db` / pgTAP) | RLS entre tenants (CA-10) |
+| Banco | SQL contra Supabase local (`supabase test db` / pgTAP) | RLS entre tenants e acesso do convidado (CA-10) |
 
 O CI roda lint, typecheck, unidade/componente, build e E2E no modo mock. O teste de RLS roda localmente com Supabase CLI (exige Docker); no CI é opcional nesta fase.
 
@@ -209,14 +218,25 @@ O CI roda lint, typecheck, unidade/componente, build e E2E no modo mock. O teste
 | --- | --- | --- |
 | Comparação em rota própria | Modal sobre o catálogo | URL compartilhável e recarregável (RF-09); melhor no celular |
 | Estado na URL | Zustand/Context | Uma fonte de verdade, sobrevive a recarregar, sem dependência extra |
-| Overall entra no destaque e no delta | Só os seis atributos | É o número que mais pesa na decisão; o freela pede "cada atributo" e lista overall entre os campos |
+| Overall entra no destaque e no delta | Só os seis atributos | Validado no PR #1: é o número que mais pesa na decisão |
 | Delta com sinal em cada lado | Coluna central com a diferença absoluta | Mais legível no celular e dá sinal além da cor |
-| Empate sem destaque | Ambos verdes | Verde/vermelho significa "melhor/pior"; empate não é nenhum |
+| Empate em cinza neutro nos dois lados | Sem destaque / ambos verdes | Validado no PR #1: sinaliza o empate sem competir com verde e vermelho |
+| Convidado via sessão anônima + gatilho de membership | Política RLS especial para anônimos | Validado no PR #1: o convidado passa pela mesma RLS de qualquer membro |
+| GitHub Pages com rotas em hash | `BrowserRouter` + cópia do `index.html` para `404.html` | O Pages não tem reescrita de rotas; com hash o link direto funciona sem responder 404 |
 | Repositório + mock | Exigir Supabase | Roda e testa sem configuração; CI simples |
 | View `security_invoker` | RPC `security definer` | A RLS continua sendo aplicada a quem consulta |
 
-## Questões em aberto (para validar neste PR)
+## Demonstração no GitHub Pages — RF-12
 
-1. **Overall no destaque** — incluído (ver decisões). Se preferir só os seis atributos, ajusto RF-05/RF-06.
-2. **Login no modo Supabase** — e-mail e senha com usuários de teste do seed. Alternativa: login anônimo do Supabase com tenant de demonstração (menos realista para RLS).
-3. **Hospedagem de demo** — não prevista. Se quiser um link público para a proposta (ex.: Vercel ou GitHub Pages no modo mock), vira uma tarefa extra.
+- Endereço: **https://thiagoafrocha.github.io/comparador-jogadores-ultimate-team/**
+- Workflow `deploy-pages.yml`: em todo push na `main`, roda o build e publica `dist/` com `actions/upload-pages-artifact` + `actions/deploy-pages`. O Pages do repositório usa a fonte "GitHub Actions".
+- `vite.config.ts` define `base: '/comparador-jogadores-ultimate-team/'` no build de produção; assets e imagens usam caminhos relativos a esse `base`.
+- Modo de dados da demo: **mock** por padrão. Se o repositório tiver as *variables* `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (a anon key é pública por natureza; a proteção é a RLS), o build usa Supabase com acesso de convidado. Nunca a `service_role`.
+- A demo entra no ar já na T1 (página inicial) e evolui a cada merge, para você acompanhar.
+
+## Decisões validadas no PR #1
+
+1. **Overall** recebe destaque e delta, como os seis atributos.
+2. **Acesso como convidado** (sessão anônima) no modo Supabase; sem login com e-mail neste MVP.
+3. **Empate** em cinza neutro nos dois lados, mais discreto que verde e vermelho.
+4. **Demonstração pública** no GitHub Pages.

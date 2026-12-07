@@ -21,5 +21,5 @@ requisitos.md  →  design.md  →  tarefas.md  →  implementação (1 PR por t
 
 | Nº | Funcionalidade | Status |
 | --- | --- | --- |
-| — | [Princípios do projeto](principios.md) | Em revisão |
-| 001 | [Comparador de jogadores](001-comparador-jogadores/requisitos.md) | Em revisão |
+| — | [Princípios do projeto](principios.md) | Aprovado |
+| 001 | [Comparador de jogadores](001-comparador-jogadores/requisitos.md) | Spec aprovada · implementação a iniciar |
