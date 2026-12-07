@@ -8,4 +8,4 @@ O projeto segue **spec-driven development**: toda mudança começa por uma espec
 
 ## Status
 
-🚧 Em especificação.
+🚧 Em especificação — ver [docs/specs](docs/specs/README.md).
