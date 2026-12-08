@@ -6,6 +6,10 @@ O projeto segue **spec-driven development**: toda mudança começa por uma espec
 
 > Todos os jogadores, clubes e cartas usados aqui são fictícios.
 
+## Demonstração
+
+🔗 https://thiagoafrocha.github.io/comparador-jogadores-ultimate-team/ (publicada a cada merge na `main`; entra no ar com a tarefa T1)
+
 ## Status
 
-🚧 Em especificação.
+🚧 Spec aprovada, implementação a iniciar — ver [docs/specs](docs/specs/README.md).
