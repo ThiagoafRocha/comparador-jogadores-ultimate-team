@@ -8,8 +8,8 @@ Legenda: ☐ a fazer · ◐ em PR · ☑ concluída
 
 ## Fase 0 — Fundação
 
-### ☐ T1 · Scaffold do projeto
-- Vite + React + TypeScript estrito, Tailwind v4, shadcn/ui inicializado, React Router, ESLint, Vitest + Testing Library, Playwright (projetos desktop e mobile).
+### ◐ T1 · Scaffold do projeto
+- Vite + React + TypeScript estrito, Tailwind v4, shadcn/ui inicializado, React Router, oxlint, Vitest + Testing Library, Playwright (projetos desktop e mobile).
 - Scripts `dev`, `build`, `preview`, `lint`, `typecheck`, `test`, `test:e2e`.
 - GitHub Actions: lint → typecheck → test → build → e2e.
 - `.env.example` com as variáveis do Supabase (vazias).

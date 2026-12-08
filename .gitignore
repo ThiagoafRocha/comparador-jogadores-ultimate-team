@@ -10,3 +10,11 @@ coverage/
 !.vscode/extensions.json
 .idea/
 supabase/.temp/
+dist-ssr/
+*.local
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
